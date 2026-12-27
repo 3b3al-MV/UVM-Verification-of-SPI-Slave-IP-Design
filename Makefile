@@ -12,11 +12,12 @@ FRAMES   ?= 600
 SEED     ?= 1
 JOBS     ?= 4
 
-# Verilator cannot build in a path that contains a space, so use /tmp then.
+# Verilator cannot build in a path that contains a space. Use a private folder
+# in the home directory then, not /tmp, which other users can write to.
 ifeq ($(words $(CURDIR)),1)
 BUILD ?= build
 else
-BUILD ?= /tmp/spi_uvm_build
+BUILD ?= $(HOME)/.cache/spi_uvm_build
 endif
 
 TB   = Codes/interface.sv Codes/spi_pkg.sv Codes/assertions.sv Codes/spi_top_testbench.sv

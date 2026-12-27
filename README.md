@@ -22,6 +22,8 @@ Measured with Verilator 5.054 on 27 December 2026. One run sends 48 corner-value
 | Line, branch and expression | 100% |
 | Toggle | 97.6% (123 of 126) |
 
+Code coverage counts the design file only, with its four copies added together.
+
 The three missing toggles are the reset going low again, which this test never does, and two signals that are constant in each copy of the design.
 
 ### Bugs found in the original design
@@ -58,6 +60,8 @@ make original
 make faults
 make coverage
 ```
+
+Results go to `build/<run>/run.log`. Verilator cannot build in a path that contains a space, so in that case they go to `~/.cache/spi_uvm_build/` instead.
 
 To use a UVM copy in another folder, run `make UVM_HOME=/path/to/uvm-core`. To change the test, use `make SEED=7 FRAMES=1000`.
 
