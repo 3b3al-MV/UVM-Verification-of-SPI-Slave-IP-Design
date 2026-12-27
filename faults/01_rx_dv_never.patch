@@ -1,0 +1,11 @@
+o_RX_DV never pulses. This is the symptom of the 2024 run.
+
+--- design_fixed.sv
++++ design_broken.sv
+@@ -124,5 +124,5 @@
+ 
+       if (r3_RX_Done == 1'b0 && r2_RX_Done == 1'b1) begin // Rising edge
+-        o_RX_DV   <= 1'b1;  // Pulse Data Valid 1 clock cycle
++        o_RX_DV   <= 1'b0;
+         o_RX_Byte <= r_RX_Byte;
+       end

@@ -1,0 +1,11 @@
+CPOL is ignored, as in the original design. Only modes 2 and 3 are wrong.
+
+--- design_fixed.sv
++++ design_broken.sv
+@@ -76,5 +76,5 @@
+   // edge. Now the rising edge of w_SPI_Clk is the read edge in every mode, and
+   // the falling edge is the edge on which data changes.
+-  assign w_SPI_Clk = (w_CPOL ^ w_CPHA) ? ~i_SPI_Clk : i_SPI_Clk;
++  assign w_SPI_Clk = w_CPHA ? ~i_SPI_Clk : i_SPI_Clk;
+ 
+ 

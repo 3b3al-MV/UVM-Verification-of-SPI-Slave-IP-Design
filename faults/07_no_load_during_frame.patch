@@ -1,0 +1,11 @@
+i_TX_DV is ignored while chip select is low, so later bytes repeat the first one.
+
+--- design_fixed.sv
++++ design_broken.sv
+@@ -176,5 +176,5 @@
+     end
+     else begin
+-      if (i_TX_DV) begin
++      if (i_TX_DV && i_SPI_CS_n) begin
+         r_TX_Byte <= i_TX_Byte; 
+       end

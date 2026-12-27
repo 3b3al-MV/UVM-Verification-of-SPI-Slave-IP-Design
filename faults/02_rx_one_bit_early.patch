@@ -1,0 +1,11 @@
+The received byte is taken after 7 bits instead of 8.
+
+--- design_fixed.sv
++++ design_broken.sv
+@@ -93,5 +93,5 @@
+       r_Temp_RX_Byte <= {r_Temp_RX_Byte[6:0], i_SPI_MOSI};
+     
+-      if (r_RX_Bit_Count == 3'b111) begin
++      if (r_RX_Bit_Count == 3'b110) begin
+         r_RX_Done <= 1'b1;
+         r_RX_Byte <= {r_Temp_RX_Byte[6:0], i_SPI_MOSI};

@@ -1,0 +1,11 @@
+MISO changes on the read edge, as in the original design.
+
+--- design_fixed.sv
++++ design_broken.sv
+@@ -153,5 +153,5 @@
+   // read bit 7 twice. MISO now changes on the edge after the read edge. With CPHA=0
+   // bit 7 is already on the line before the first edge, so the count starts at 6.
+-  always @(negedge w_SPI_Clk or posedge i_SPI_CS_n) begin
++  always @(posedge w_SPI_Clk or posedge i_SPI_CS_n) begin
+     if (i_SPI_CS_n) begin
+       r_TX_Bit_Count <= w_CPHA ? 3'b111 : 3'b110;  // Send MSb first

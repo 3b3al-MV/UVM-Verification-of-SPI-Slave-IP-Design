@@ -1,0 +1,11 @@
+r_RX_Done is never cleared inside a frame, so only the first byte of a frame is reported.
+
+--- design_fixed.sv
++++ design_broken.sv
+@@ -98,5 +98,5 @@
+       end
+       else if (r_RX_Bit_Count == 3'b010) begin
+-        r_RX_Done <= 1'b0;        
++        r_RX_Done <= r_RX_Done;        
+       end
+ 

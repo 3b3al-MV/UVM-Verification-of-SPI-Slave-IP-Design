@@ -1,0 +1,16 @@
+The received byte has its bits in reverse order.
+
+--- design_fixed.sv
++++ design_broken.sv
+@@ -91,9 +91,9 @@
+ 
+       // Receive in LSB, shift up to MSB
+-      r_Temp_RX_Byte <= {r_Temp_RX_Byte[6:0], i_SPI_MOSI};
++      r_Temp_RX_Byte <= {i_SPI_MOSI, r_Temp_RX_Byte[7:1]};
+     
+       if (r_RX_Bit_Count == 3'b111) begin
+         r_RX_Done <= 1'b1;
+-        r_RX_Byte <= {r_Temp_RX_Byte[6:0], i_SPI_MOSI};
++        r_RX_Byte <= {i_SPI_MOSI, r_Temp_RX_Byte[7:1]};
+       end
+       else if (r_RX_Bit_Count == 3'b010) begin
