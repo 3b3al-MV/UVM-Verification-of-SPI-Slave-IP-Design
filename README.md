@@ -128,4 +128,6 @@ The uploaded code was not the same version as the saved run. In December 2026 it
 ## Licence and credits
 
 - **Design:** by Russell Merrick of [Nandland](https://github.com/nandland/spi-slave), MIT licence. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-- **Everything else:** MIT licence, see [LICENSE](LICENSE), except `archive_2024/master_assertions.sv`, whose author is not recorded.
+- **Notes:** `Codes/SPI_Explain2.sv` quotes code from another version of the same design.
+- **Archive:** the author of `archive_2024/master_assertions.sv` is not recorded. The other archived files were written by Synopsys tools.
+- **The testbench, scripts and patches:** MIT licence, see [LICENSE](LICENSE).
