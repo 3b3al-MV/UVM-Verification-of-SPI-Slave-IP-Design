@@ -1,4 +1,10 @@
-// Code your design here
+// Third-party code: SPI slave by Nandland (Russell Merrick).
+// Source:  https://github.com/nandland/spi-slave (Verilog/source/SPI_Slave.v)
+// Licence: MIT, Copyright (c) 2019 russell-merrick. See THIRD_PARTY_NOTICES.md.
+// Only comments and spacing differ from the original. The code is unchanged.
+//
+// This version does not follow its own mode table: see "Results" in README.md.
+// design_fixed.sv has the corrected version.
 ///////////////////////////////////////////////////////////////////////////////
 // Description: SPI (Serial Peripheral Interface) Slave
 //              Creates slave based on input configuration.
@@ -175,8 +181,5 @@ module SPI_Slave
 
   // Tri-state MISO when CS is high.  Allows for multiple slaves to talk.
   assign o_SPI_MISO = i_SPI_CS_n ? 1'bZ : w_SPI_MISO_Mux;
-
-  // Assertions
-
 
 endmodule // SPI_Slave
