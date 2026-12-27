@@ -1,3 +1,8 @@
+// NOTE, December 2026: this file is a text document from 2024. It is not compiled.
+// Its MISO part does not match design.sv. It shows MISO changing on the falling
+// edge of w_SPI_Clk, but design.sv changes MISO on the rising edge. That
+// difference is one of the bugs described in README.md.
+
 // SPI Slave Module Documentation
 
 // Module Overview

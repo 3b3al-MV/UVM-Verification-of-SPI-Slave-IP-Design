@@ -1,64 +1,77 @@
-// Assertions
+// Timing rules, checked on every clock. The bind line at the end attaches this
+// module to every SPI_Slave, so the design file needs no changes.
+`include "uvm_macros.svh"
 
-// Assertion: After reset, outputs are in a known state
-property reset_check;
-  @(negedge i_Rst_L) 1'b1 |-> @(posedge i_Clk) (!o_RX_DV && o_RX_Byte == 8'h00);
-endproperty
+module spi_slave_assertions #(parameter SPI_MODE = 0) (
+  input       i_Rst_L,
+  input       i_Clk,
+  input       o_RX_DV,
+  input [7:0] o_RX_Byte,
+  input       i_SPI_Clk,
+  input       o_SPI_MISO,
+  input       i_SPI_MOSI,
+  input       i_SPI_CS_n
+);
+  import uvm_pkg::*;
 
-// Assertion: When data valid is asserted, output ready is deasserted
-// ==> This is typically done to avoid data collision or other synchronization issues when both sending and receiving data simultaneously.
-// when trasmitting data, the receiving data valid bit should be deasserted
-property DV_Ready;
-  @(posedge i_Clk) disable iff (!i_Rst_L) i_TX_DV |-> !o_RX_DV;
-endproperty
+  localparam bit CPOL       = (SPI_MODE == 2 || SPI_MODE == 3);
+  localparam bit READ_LEVEL = (SPI_MODE == 0 || SPI_MODE == 3);  // clock level after the read edge
 
-// Assertion: When data valid is asserted, chip select goes low
-property DV_CS;
-  @(posedge i_Clk) disable iff (!i_Rst_L) i_TX_DV |-> !i_SPI_CS_n;
-endproperty
+  // Find the read edge and count the bits of each byte.
+  logic       old_sck;
+  logic [2:0] bits;
+  wire read_edge = !i_SPI_CS_n && (i_SPI_Clk != old_sck) && (i_SPI_Clk == READ_LEVEL);
+  wire byte_done = read_edge && (bits == 3'd7);
 
-// Assertion: When chip select goes low, it stays low for 34 cycles and then goes up
-// it may be incorrect
-property CS_low_for34cycles;
-  @(posedge i_Clk) disable iff (!i_Rst_L) $fell(i_SPI_CS_n) |-> !i_SPI_CS_n [*34] ##1 i_SPI_CS_n;
-endproperty
+  always @(posedge i_Clk) begin
+    old_sck <= i_SPI_Clk;
+    if (i_SPI_CS_n)     bits <= 3'd0;
+    else if (read_edge) bits <= bits + 3'd1;
+  end
 
-// Assertion: Data sampled is valid in SPI_MODE 0 and 2
-// Here CPHA is 0, so data is sampled on the rising edge of the clock
-// MAY BE INCORRECT
-property CS_low_knownstate_02;
-  @(posedge i_SPI_Clk) disable iff (!i_Rst_L || (SPI_MODE == 1 || SPI_MODE == 3)) (!$isunknown(i_SPI_MOSI) && !$isunknown(o_SPI_MISO));
-endproperty
+  function automatic void broken(string rule);
+    `uvm_error("SVA", $sformatf("mode %0d: %s", SPI_MODE, rule))
+  endfunction
 
-// Assertion: Data sampled is valid in SPI_MODE 1 and 3
-// may be incorrect
-property CS_low_knownstate_13;
-  @(negedge i_SPI_Clk) disable iff (!i_Rst_L || (SPI_MODE == 0 || SPI_MODE == 2)) (!$isunknown(i_SPI_MOSI) && !$isunknown(o_SPI_MISO));
-endproperty
+  // ---- Rules for the design ----
 
-// Assertion: When chip select is low, SPI clock switches 8 times during which cs will stay low
-property SPI_CLK_8edges;
-  @(posedge i_Clk) disable iff (!i_Rst_L) $fell(i_SPI_CS_n) |-> ($rose(i_SPI_Clk) [=8]) within (!i_SPI_CS_n);
-endproperty
+  a_reset: assert property (@(posedge i_Clk) !i_Rst_L |=> !o_RX_DV && o_RX_Byte == 8'h00)
+    else broken("outputs are not zero in reset");
 
-// Assertions checks
-    assert property (reset_check) 
-    else $error("Reset check failed");
+  a_miso_stable: assert property (@(posedge i_Clk) disable iff (!i_Rst_L)
+    read_edge |-> $stable(o_SPI_MISO))
+    else broken("MISO changed on the read edge");
 
-    assert property (DV_Ready) 
-    else $error("DV Ready check failed");
+  a_rx_dv_arrives: assert property (@(posedge i_Clk) disable iff (!i_Rst_L)
+    byte_done |-> ##[1:3] o_RX_DV)
+    else broken("no o_RX_DV within 3 clocks after the 8th bit");
 
-    assert property (DV_CS) 
-    else $error("DV CS check failed");
+  a_rx_dv_has_cause: assert property (@(posedge i_Clk) disable iff (!i_Rst_L)
+    o_RX_DV |-> $past(byte_done, 1) || $past(byte_done, 2) || $past(byte_done, 3))
+    else broken("o_RX_DV without a finished byte");
 
-    assert property (CS_low_for34cycles) 
-    else $error("CS low for 34 cycles check failed");
+  a_rx_dv_one_clock: assert property (@(posedge i_Clk) disable iff (!i_Rst_L)
+    o_RX_DV |=> !o_RX_DV)
+    else broken("o_RX_DV is longer than one clock");
 
-    assert property (CS_low_knownstate_02) 
-    else $error("CS low known state 0 and 2 check failed");
+  a_rx_byte_holds: assert property (@(posedge i_Clk) disable iff (!i_Rst_L)
+    !o_RX_DV |-> $stable(o_RX_Byte))
+    else broken("o_RX_Byte changed without o_RX_DV");
 
-    assert property (CS_low_knownstate_13) 
-    else $error("CS low known state 1 and 3 check failed");
+  // ---- Rules for the testbench driver ----
 
-    assert property (SPI_CLK_8edges) 
-    else $error("SPI clock 8 edges check failed");
+  a_whole_bytes: assert property (@(posedge i_Clk) disable iff (!i_Rst_L)
+    $rose(i_SPI_CS_n) |-> bits == 3'd0)
+    else broken("chip select went high in the middle of a byte");
+
+  a_idle_level: assert property (@(posedge i_Clk) disable iff (!i_Rst_L)
+    $fell(i_SPI_CS_n) |-> i_SPI_Clk == CPOL)
+    else broken("SPI clock idles at the wrong level");
+
+  a_mosi_stable: assert property (@(posedge i_Clk) disable iff (!i_Rst_L)
+    read_edge |-> $stable(i_SPI_MOSI))
+    else broken("MOSI changed on the read edge");
+
+endmodule
+
+bind SPI_Slave spi_slave_assertions #(.SPI_MODE(SPI_MODE)) u_assertions (.*);
