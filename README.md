@@ -1,78 +1,124 @@
 # UVM Verification of SPI Slave IP Design
 
-Welcome to the UVM Verification of SPI Slave IP Design repository. This project provides a comprehensive Universal Verification Methodology (UVM) environment for verifying the functionality of a Serial Peripheral Interface (SPI) Slave IP design.
+A UVM testbench for an SPI slave written in Verilog. It checks every byte in both directions, in all four SPI modes.
 
-## Table of Contents
+The project started as a course project in May 2024. In December 2026 the testbench was repaired: the old scoreboard printed values but compared nothing. The design under test is third-party code from Nandland.
 
-- [Introduction](#introduction)
-- [Repository Structure](#repository-structure)
-- [Getting Started](#getting-started)
-  - [Prerequisites](#prerequisites)
-  - [Setup](#setup)
-- [Running the Simulation](#running-the-simulation)
-- [Testbench Architecture](#testbench-architecture)
-- [Contributing](#contributing)
-- [License](#license)
+## Results
 
-## Introduction
+Measured with Verilator 5.054 on 27 December 2026. One run sends 48 corner-value frames and 600 random frames.
 
-This project aims to verify the functionality of an SPI Slave IP using UVM. The SPI (Serial Peripheral Interface) is a synchronous serial communication protocol used for short-distance communication, primarily in embedded systems.
+| Run | Command | Result |
+|---|---|---|
+| Fixed design | `make` | **Pass.** 7,332 checks, 0 failures (seed 1). Seeds 2, 3 and 4 also pass |
+| Original Nandland design | `make original` | **Fail.** 4,582 of 7,331 checks fail |
+| 8 faults added on purpose | `make faults` | **8 of 8 caught** by the scoreboard. The control run with no fault passes |
 
-## Repository Structure
+**Coverage of the fixed design, seed 1**
 
-- `docs/`: Documentation files
-- `rtl/`: RTL design files
-- `tb/`: Testbench files
-  - `env/`: UVM environment components
-  - `tests/`: Test cases
-  - `sequences/`: UVM sequences
-  - `tb_top.sv`: Top-level testbench
-- `sim/`: Simulation scripts and files
-- `Makefile`: Makefile for running simulations
-- `README.md`: Project documentation
+| Type | Result |
+|---|---|
+| Functional coverage | 100% of the bins in `spi_coverage.sv` |
+| Line, branch and expression | 100% |
+| Toggle | 97.6% (123 of 126) |
 
-## Getting Started
+The three missing toggles are the reset going low again, which this test never does, and two signals that are constant in each copy of the design.
 
-### Prerequisites
+### Bugs found in the original design
 
-To run this project, you need to have the following tools installed:
+The testbench found that the original `SPI_Slave.v` follows the SPI mode table only in part:
 
-- **Simulator**: Any UVM-compatible simulator (e.g., Synopsys VCS, Cadence Xcelium, Mentor Graphics ModelSim/Questa)
-- **Make**: To run the provided Makefile
-- **Git**: To clone the repository
+| Mode | Receive (MOSI) | Transmit (MISO) |
+|---|---|---|
+| 0 | pass | **fail** |
+| 1 | pass | **fail** |
+| 2 | **fail** | **fail** |
+| 3 | **fail** | pass |
 
-### Setup
+1. **Clock polarity is ignored.** Modes 2 and 3 read MOSI on the wrong clock edge.
+2. **MISO is one bit late in modes 0, 1 and 2.** In the first byte of a frame the master reads bit 7 twice and misses bit 0. In modes 0 and 1, MISO also changes on the same edge on which the master reads it.
 
-Clone the repository to your local machine using the following command:
+The second bug can hide. In mode 0, a master that reads MISO just after the clock edge gets the right byte. The monitor here reads the value just before the edge, as the SPI mode table requires.
+
+Similar problems are reported in the original project: [issue 11](https://github.com/nandland/spi-slave/issues/11) and [pull request 12](https://github.com/nandland/spi-slave/pull/12). `Codes/design_fixed.sv` has three small changes, each marked `FIX`. To see them:
 
 ```bash
-git clone https://github.com/3b3al-MV/UVM-Verification-of-SPI-Slave-IP-Design.git
-cd UVM-Verification-of-SPI-Slave-IP-Design
+diff Codes/design.sv Codes/design_fixed.sv
 ```
-## Testbench Architecture
 
-The UVM testbench architecture for the SPI Slave IP verification includes the following components:
+## How to run
 
-- **Driver**: Sends SPI transactions to the DUT.
-- **Monitor**: Observes and captures SPI transactions from the DUT.
-- **Sequencer**: Generates sequences of SPI transactions.
-- **Agent**: Contains the driver, monitor, and sequencer.
-- **Environment**: Contains one or more agents and scoreboard.
-- **Scoreboard**: Compares expected results with the actual outputs from the DUT.
-- **Tests**: Top-level test cases that configure the environment and initiate sequences.
+You need [Verilator](https://verilator.org) 5.054, [Z3](https://github.com/Z3Prover/z3) for the random constraints, and the Accellera UVM library. On macOS:
 
-## Contributing
+```bash
+brew install verilator z3
+git clone --depth 1 --branch 2020.3.1 https://github.com/accellera-official/uvm-core.git
+make
+make original
+make faults
+make coverage
+```
 
-We welcome contributions to improve this project. If you want to contribute, please follow these steps:
+To use a UVM copy in another folder, run `make UVM_HOME=/path/to/uvm-core`. To change the test, use `make SEED=7 FRAMES=1000`.
 
-1. Fork the repository.
-2. Create a new branch (`git checkout -b feature-branch`).
-3. Commit your changes (`git commit -am 'Add new feature'`).
-4. Push to the branch (`git push origin feature-branch`).
-5. Create a new Pull Request.
+Only Verilator has been tested. The code uses standard SystemVerilog, but it has not been run on VCS, Questa or Xcelium since the repair.
 
-Please ensure your code adheres to the existing coding standards and includes appropriate tests.
+## How the testbench works
 
-## License
+Four copies of the design share one SPI bus, one copy per SPI mode. Each copy has its own chip select, so one simulation covers all four modes.
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+```
+sequences -> sequencer -> driver -> SPI bus + host pins -> 4 x SPI_Slave
+                                          |
+                                       monitor
+                                       /     \
+                              scoreboard     coverage
+```
+
+- **Transaction:** one frame. Chip select goes low, 1 to 8 bytes move in both directions, and chip select goes high.
+- **Driver:** makes the SPI clock, MOSI and chip select, and loads each transmit byte with `i_TX_DV`.
+- **Monitor:** rebuilds bytes from the pins only. It does not know what the driver meant to send.
+- **Scoreboard:** compares MOSI with `o_RX_Byte`, and the loaded byte with MISO. The test also fails if a byte is lost, if an extra byte appears, or if nothing is checked.
+- **Coverage:** all 256 byte values in each direction, corner values in every mode, position in the frame (back-to-back bytes) and the gap between frames.
+- **Assertions:** nine timing rules, attached to the design with `bind`. Each one was seen to fail on a deliberate error: four with the patches in `faults/`, and five with temporary changes that are not in this repository.
+
+## Files
+
+| Path | Content |
+|---|---|
+| `Codes/design.sv` | Original Nandland design, code unchanged |
+| `Codes/design_fixed.sv` | The same design with three fixes |
+| `Codes/interface.sv` | SPI interface and clocking blocks |
+| `Codes/spi_pkg.sv` | Package that includes all the UVM classes |
+| `Codes/spi_*.sv` | UVM classes, one file each |
+| `Codes/assertions.sv` | Assertions and the `bind` line |
+| `Codes/spi_top_testbench.sv` | Top module: clock, interface, four designs |
+| `Codes/SPI_Explain2.sv` | 2024 notes about the design, not compiled |
+| `faults/` | Eight patches that break the design, and the script that runs them |
+| `scripts/` | Script that prints code coverage for the design file |
+| `archive_2024/` | Reports and logs from 2024, not used now |
+
+## What was wrong in 2024
+
+| Problem | Cause | Repair |
+|---|---|---|
+| The scoreboard never failed | It printed values and compared nothing | It now compares both directions and checks the number of bytes |
+| The saved run stopped after 920 clocks | No `timescale` was set, so one time unit was one second. UVM stops a test after 9,200 seconds by default, and one clock was 10 units | `timescale 1ns/1ps` and a 100 ms limit |
+| The saved run never received a byte | Chip select went high after 5 SPI clocks, but a byte needs 8 | The driver now makes the SPI clock and sends 8 pulses for each byte |
+| The uploaded code gave wrong bytes | The SPI clock ran freely, so one extra edge moved every byte by one bit | Same repair |
+| The assertions were not connected | No `bind` | Rewritten and bound to the design |
+| The design had no credit | | Credit and licence added |
+
+The uploaded code was not the same version as the saved run. In December 2026 it was run in Verilator, with the time unit set to 1 ns and one small change so that it compiles. None of the 999 bytes that could be compared was correct, and the old scoreboard reported no error.
+
+## Not covered
+
+- Reset in the middle of a test.
+- SPI clock speeds other than `i_Clk` / 8.
+- Unknown (`X`) and high-impedance (`Z`) values, because Verilator is mostly a two-state simulator. MISO going to `Z` is not checked.
+- Chip select going high in the middle of a byte.
+
+## Licence and credits
+
+- **Design:** by Russell Merrick of [Nandland](https://github.com/nandland/spi-slave), MIT licence. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- **Everything else:** MIT licence, see [LICENSE](LICENSE), except `archive_2024/master_assertions.sv`, whose author is not recorded.
